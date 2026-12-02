@@ -3,9 +3,9 @@
 Home page for the **Zach Adams Effect** YouTube channel
 ([@ZachAdamsEffect](https://www.youtube.com/@ZachAdamsEffect)), served by GitHub Pages
 at <https://zachadamseffect.com> from the
-[`zachadamseffect-com`](https://github.com/zachadamseffect-com) GitHub organization.
+[`zachadamseffect`](https://github.com/zachadamseffect) GitHub organization.
 The private video fetching, clipping, intro, and publishing pipeline lives in
-[`zachadamseffect-com/zachadamseffect-yt`](https://github.com/zachadamseffect-com/zachadamseffect-yt).
+[`zachadamseffect/zachadamseffect-yt`](https://github.com/zachadamseffect/zachadamseffect-yt).
 
 | Path | What |
 |---|---|

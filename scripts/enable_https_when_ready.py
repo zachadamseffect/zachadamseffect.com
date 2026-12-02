@@ -17,7 +17,7 @@ import time
 import urllib.error
 import urllib.request
 
-REPO = "zachadamseffect-com/zachadamseffect.com"
+REPO = "zachadamseffect/zachadamseffect.com"
 DOMAIN = "zachadamseffect.com"
 POLL_S = 45
 MAX_WAIT_S = 24 * 60 * 60  # 24 hours — GitHub's own guidance for first-time certs
