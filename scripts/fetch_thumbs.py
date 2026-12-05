@@ -45,6 +45,12 @@ def target(yid: str) -> Path:
     return OUT / f"{yid}.avif"
 
 
+def target_webp(yid: str) -> Path:
+    """The `<img src>` fallback: AVIF is the `<source>`, so a browser without it
+    loads this. Every id needs both or the card 404s in Safari < 16 / older Chrome."""
+    return OUT / f"{yid}.webp"
+
+
 def build(yid: str) -> tuple[int, int]:
     """Fetch one thumbnail, crop the letterbox, encode AVIF. Returns (src_bytes, out_bytes)."""
     raw = urllib.request.urlopen(SOURCE.format(yid=yid), timeout=30).read()
@@ -57,6 +63,7 @@ def build(yid: str) -> tuple[int, int]:
     im = im.resize(SIZE, Image.Resampling.LANCZOS)
     OUT.mkdir(parents=True, exist_ok=True)
     im.save(target(yid), "AVIF", quality=QUALITY, speed=4)
+    im.save(target_webp(yid), "WEBP", quality=82, method=6)
     return len(raw), target(yid).stat().st_size
 
 
