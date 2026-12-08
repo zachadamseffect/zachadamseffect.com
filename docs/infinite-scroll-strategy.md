@@ -14,7 +14,7 @@ Age is anchored to the newest episode's publication date so generated files rema
 
 ## Delivery and accessibility
 
-Three cards per page currently yield two meaningful pages. The same bounded chunks scale linearly to hundreds of episodes; increase `PAGE_SIZE` to 9–12 as the archive grows. The generator writes HTML pages at `/episodes/`, `/episodes/page/2/`, etc., with matching `/episodes/feed/N.json` fragments. Every page has its own canonical URL and real next/previous links. The homepage's previous-episode carousel links to this full archive and remains thumbnail-only.
+Three cards per page currently yield two meaningful pages. The same bounded chunks scale linearly to hundreds of episodes; increase `PAGE_SIZE` to 9–12 as the archive grows. The generator writes HTML pages at `/episodes/`, `/episodes/page/2/`, etc., with matching `/episodes/feed/N.json` fragments. Every page has its own canonical URL and real next/previous links. The homepage's previous-episode grid links to this full archive and remains thumbnail-only.
 
 JavaScript appends a page near the load-more link using IntersectionObserver. No observer or Save-Data means explicit loading only; no JavaScript means ordinary pagination. Fetch failure restores navigation through the original link. An in-flight lock prevents duplicate batches. Screen readers receive a polite count update; manual loading focuses the first new episode link. Automatic loading leaves focus alone. Links remain available for sharing/bookmarking each static page; the script deliberately does not mutate browser history while scrolling. Returning to a component URL displays that component directly. Cards reserve thumbnail space and no archive page creates an iframe.
 

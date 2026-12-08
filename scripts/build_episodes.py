@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""Render the episode carousel and the per-episode video pages from episodes.json.
+"""Render the previous-episodes grid and the per-episode video pages from episodes.json.
 
     python3 scripts/build_episodes.py                 # regenerate from episodes.json
     python3 scripts/build_episodes.py --add <yt-url>  # add/refresh one episode (needs uvx yt-dlp), then regenerate
@@ -9,9 +9,9 @@
 
 episodes.json is the only source of truth. This script:
   * replaces the block between <!-- EPISODES:BEGIN --> and <!-- EPISODES:END --> in
-    index.html with the carousel (newest first; plain HTML, works without JS);
+    index.html with the previous-episodes grid (newest first; plain HTML/CSS, no JS);
   * replaces <!-- HERO-LATEST:BEGIN/END --> in the channel hero with the newest episode
-    (which the carousel then omits);
+    (which the previous-episodes grid then omits);
   * writes episodes/<number>/index.html for every episode (local thumbnail,
     title, date, description, VideoObject JSON-LD);
   * writes episodes/index.html listing all episodes.
@@ -78,8 +78,8 @@ def iso_duration(sec: int) -> str:
     return f"PT{h}H{m}M{s}S" if h else f"PT{m}M{s}S"
 
 
-def slide(ep: dict, i: int, n: int) -> str:
-    return f"""      <li class="ep-slide" role="group" aria-roledescription="slide" aria-label="{i + 1} of {n}">
+def card(ep: dict, i: int) -> str:
+    return f"""      <li class="ep-slide">
         <a class="ep-card" href="/episodes/{ep['number']}/">
           <span class="ep-thumb"><picture><source type="image/avif" srcset="{local_thumb(ep)}"><img src="{local_thumb_webp(ep)}" alt="" width="480" height="270" loading="{'eager' if i == 0 else 'lazy'}" decoding="async"></picture><span class="ep-play" aria-hidden="true">▶</span></span>
           <span class="ep-meta"><span class="ep-num">Ep. {ep['number']}</span> · <time datetime="{ep['date']}">{nice_date(ep['date'])}</time></span>
@@ -88,24 +88,16 @@ def slide(ep: dict, i: int, n: int) -> str:
       </li>"""
 
 
-CAROUSEL_CSS = """<style>
+EPISODES_CSS = """<style>
 .eps{position:relative;z-index:2;padding:8px 0 48px}
-.eps-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:18px}
+.eps-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px 16px;margin-bottom:18px}
 .eps-head h2{font-family:var(--display);font-size:clamp(1.5rem,3vw,2rem);margin:0}
 .eps-head a{color:var(--accent-2);font-size:14px;text-decoration:none}
-.eps-nav{display:flex;gap:8px}
-.eps-nav button{width:42px;height:42px;border-radius:50%;border:1px solid var(--line-strong);background:var(--surface);
-  color:var(--text);font-size:18px;cursor:pointer}
-.eps-nav button:hover:not(:disabled){border-color:var(--accent)}
-.eps-nav button:disabled{opacity:.35;cursor:default}
-.eps-nav button:focus-visible,.ep-card:focus-visible,.eps-track:focus-visible{outline:2px solid var(--accent-2);outline-offset:3px}
-.eps-track{list-style:none;margin:0;padding:4px 2px 10px;display:grid;grid-auto-flow:column;
-  grid-auto-columns:calc((100% - 2*18px)/3);gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;
-  scroll-behavior:smooth;scrollbar-width:thin;overscroll-behavior-x:contain}
-@media (max-width:900px){.eps-track{grid-auto-columns:calc((100% - 18px)/2)}}
-@media (max-width:600px){.eps-track{grid-auto-columns:86%}}
-@media (prefers-reduced-motion:reduce){.eps-track{scroll-behavior:auto}}
-.ep-slide{scroll-snap-align:start}
+.eps-head a:hover{text-decoration:underline;text-underline-offset:3px}
+.ep-card:focus-visible,.eps-head a:focus-visible{outline:2px solid var(--accent-2);outline-offset:3px}
+.eps-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+@media (max-width:700px),(orientation:portrait){.eps-grid{grid-template-columns:1fr}}
+.ep-slide{min-width:0}
 .ep-card{display:flex;flex-direction:column;gap:8px;color:var(--text);text-decoration:none;height:100%;
   background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;padding-bottom:14px}
 .ep-card:hover{border-color:var(--mint-line)}
@@ -117,31 +109,7 @@ CAROUSEL_CSS = """<style>
 .ep-meta{padding:0 14px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
 .ep-num{color:var(--accent-2)}
 .ep-title{padding:0 14px;font-weight:600;font-size:16px;line-height:1.35}
-.eps-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>"""
-
-CAROUSEL_JS = """<script>
-(function(){
-  var root=document.getElementById('episodes');if(!root)return;
-  var track=root.querySelector('.eps-track'),prev=root.querySelector('[data-dir="-1"]'),next=root.querySelector('[data-dir="1"]');
-  var nav=root.querySelector('.eps-nav'),status=root.querySelector('.eps-status');
-  nav.hidden=false;
-  function step(){var s=track.querySelector('.ep-slide');return s?s.getBoundingClientRect().width+18:track.clientWidth;}
-  function update(){
-    var max=track.scrollWidth-track.clientWidth-2;
-    prev.disabled=track.scrollLeft<=2;next.disabled=track.scrollLeft>=max;
-    var i=Math.round(track.scrollLeft/step())+1;status.textContent='Showing episode '+i+' of '+track.children.length;
-  }
-  function go(d){track.scrollBy({left:d*step(),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
-  prev.addEventListener('click',function(){go(-1);});next.addEventListener('click',function(){go(1);});
-  track.addEventListener('keydown',function(ev){
-    if(ev.key==='ArrowRight'){ev.preventDefault();go(1);}else if(ev.key==='ArrowLeft'){ev.preventDefault();go(-1);}
-    else if(ev.key==='Home'){ev.preventDefault();track.scrollTo({left:0});}else if(ev.key==='End'){ev.preventDefault();track.scrollTo({left:track.scrollWidth});}
-  });
-  track.addEventListener('scroll',function(){clearTimeout(track._t);track._t=setTimeout(update,80);},{passive:true});
-  addEventListener('resize',update);update();
-})();
-</script>"""
 
 
 HERO_CSS = """<link rel="stylesheet" href="/assets/episodes.css">"""
@@ -169,27 +137,22 @@ def hero_latest(ep: dict) -> str:
 {HEND}"""
 
 
-def carousel(eps: list[dict]) -> str:
-    slides = "\n".join(slide(ep, i, len(eps)) for i, ep in enumerate(eps))
+def previous_episodes(eps: list[dict]) -> str:
+    items = "\n".join(card(ep, i) for i, ep in enumerate(eps))
     return f"""{BEGIN}
 <!-- generated by scripts/build_episodes.py from episodes.json; do not edit by hand -->
-{CAROUSEL_CSS}
-<section class="eps" id="episodes" aria-roledescription="carousel" aria-label="Previous episodes">
+{EPISODES_CSS}
+<section class="eps" id="episodes" aria-labelledby="episodes-heading">
   <div class="wrap">
     <div class="eps-head">
-      <div><h2>Previous episodes</h2><a href="/episodes/">All episodes →</a></div>
-      <div class="eps-nav" hidden>
-        <button type="button" data-dir="-1" aria-label="Scroll to newer episodes" aria-controls="eps-track">‹</button>
-        <button type="button" data-dir="1" aria-label="Scroll to older episodes" aria-controls="eps-track">›</button>
-      </div>
+      <h2 id="episodes-heading">Previous episodes</h2>
+      <a href="/episodes/">All episodes →</a>
     </div>
-    <ul class="eps-track" id="eps-track" tabindex="0" aria-label="Episodes, newest first. Use the arrow keys to scroll.">
-{slides}
+    <ul class="eps-grid" id="eps-grid">
+{items}
     </ul>
-    <p class="eps-status" aria-live="polite"></p>
   </div>
 </section>
-{CAROUSEL_JS}
 {END}"""
 
 
@@ -302,12 +265,12 @@ def feed_url(page: int) -> str:
 
 
 def list_page(eps: list[dict], page: int = 1, total: int = 1) -> str:
-    items = "\n".join(slide(ep, i, len(eps)) for i, ep in enumerate(eps))
+    items = "\n".join(card(ep, i) for i, ep in enumerate(eps))
     next_link = (f'<a class="load-more" href="{feed_url(page + 1)}" data-json="/episodes/feed/{page + 1}.json">Load more episodes ↓</a>' if page < total else '<p>You’re all caught up.</p>')
     prev = f'<a href="{feed_url(page - 1)}">← Previous page</a>' if page > 1 else ''
     body = f'''<p class="kicker">The archive · Page {page} of {total}</p><h1>Find your next rabbit hole.</h1>
 <p>Standout conversations, balanced across the last month, quarter, year and archive. New here? <a href="/">Watch the latest episode</a>.</p>
-{CAROUSEL_CSS}<ul class="feed" id="episode-feed">{items}</ul>
+{EPISODES_CSS}<ul class="feed" id="episode-feed">{items}</ul>
 <div class="feed-controls">{prev}{next_link}</div><p role="status" id="feed-status"></p>
 <script src="/assets/js/feed.js" defer></script>'''
     return shell("Episodes | Zach Adams Effect", "Explore Zach Adams Effect episodes.", SITE + feed_url(page), body)
@@ -334,7 +297,7 @@ def render(eps: list[dict]) -> dict[Path, str]:
     out: dict[Path, str] = {}
     for i, chunk in enumerate(pages, 1):
         out[ROOT / (feed_url(i).strip("/") + "/index.html")] = list_page(chunk, i, len(pages))
-        out[ROOT / f"episodes/feed/{i}.json"] = json.dumps({"html": "\n".join(slide(ep, j, len(chunk)) for j, ep in enumerate(chunk)), "next": feed_url(i + 1) if i < len(pages) else None, "json": f"/episodes/feed/{i + 1}.json" if i < len(pages) else None}) + "\n"
+        out[ROOT / f"episodes/feed/{i}.json"] = json.dumps({"html": "\n".join(card(ep, j) for j, ep in enumerate(chunk)), "next": feed_url(i + 1) if i < len(pages) else None, "json": f"/episodes/feed/{i + 1}.json" if i < len(pages) else None}) + "\n"
     for ep in eps:
         out[ROOT / f"episodes/{ep['number']}/index.html"] = episode_page(ep)
     idx = INDEX.read_text()
@@ -342,7 +305,7 @@ def render(eps: list[dict]) -> dict[Path, str]:
         sys.exit(f"index.html must contain exactly one {BEGIN} ... {END} block")
     a, rest = idx.split(BEGIN)
     _, b = rest.split(END)
-    idx = a + carousel(eps[1:]) + b
+    idx = a + previous_episodes(eps[1:]) + b
     if idx.count(HBEGIN) != 1 or idx.count(HEND) != 1:
         sys.exit(f"index.html must contain exactly one {HBEGIN} ... {HEND} block")
     a, rest = idx.split(HBEGIN)

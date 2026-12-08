@@ -46,6 +46,20 @@ class EpisodeGeneration(unittest.TestCase):
             saved = build.json.loads(write.call_args.args[0])['episodes']
             self.assertEqual(saved, build.load())
 
+    def test_previous_episodes_renders_responsive_grid_without_carousel(self):
+        episodes = build.load()
+        block = build.previous_episodes(episodes[1:])
+        self.assertIn('id="episodes"', block)
+        self.assertIn('class="eps-grid"', block)
+        self.assertIn('grid-template-columns:repeat(2,minmax(0,1fr))', block)
+        self.assertIn('@media (max-width:700px),(orientation:portrait){.eps-grid{grid-template-columns:1fr}}', block)
+        for removed in ('aria-roledescription="carousel"', 'aria-roledescription="slide"',
+                        'eps-nav', 'eps-track', 'scroll-snap-type', '<script>'):
+            self.assertNotIn(removed, block)
+        self.assertNotIn(f'/episodes/{episodes[0]["number"]}/', block)
+        positions = [block.index(f'/episodes/{ep["number"]}/') for ep in episodes[1:]]
+        self.assertEqual(positions, sorted(positions))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -17,7 +17,7 @@ Static HTML with a Python episode generator, no analytics. The optional hero You
 
 ## Episodes
 
-`episodes.json` is the source of truth for the homepage "Latest episodes" carousel and the
+`episodes.json` is the source of truth for the homepage "Previous episodes" grid and the
 `/episodes/` pages. Never edit the generated HTML by hand.
 
 ```bash
@@ -27,8 +27,9 @@ python3 scripts/build_episodes.py --check    # validation: exit 1 if generated f
 ```
 
 The newest episode is the "Watch latest episode" card in the channel hero, between
-`<!-- HERO-LATEST:BEGIN -->` / `<!-- HERO-LATEST:END -->`; the "Previous episodes" carousel (the
-rest, newest first) lives between `<!-- EPISODES:BEGIN -->` / `<!-- EPISODES:END -->` in `index.html`;
+`<!-- HERO-LATEST:BEGIN -->` / `<!-- HERO-LATEST:END -->`; the "Previous episodes" grid (the
+rest, newest first — 2×N on desktop and 1×N on mobile/portrait) lives between
+`<!-- EPISODES:BEGIN -->` / `<!-- EPISODES:END -->` in `index.html`;
 re-run `build_episodes.py` after `integrate_from_demo1.py` regenerates the page.
 
 ## Deploy
@@ -45,7 +46,7 @@ Optional episode fields: `views` and `likes` (nonnegative integers), `mp4` (HTTP
 python3 scripts/build_episodes.py --refresh-stats  # optional yt-dlp metadata refresh; no media download
 ```
 
-The generator owns the homepage hero/carousel, all episode pages, feed JSON, and static archive pagination. Edit its templates, never the generated blocks. Vanilla scripts live in `assets/js/`; shared presentation is in `assets/episodes.css`.
+The generator owns the homepage hero/previous-episodes grid, all episode pages, feed JSON, and static archive pagination. Edit its templates, never the generated blocks. Vanilla scripts live in `assets/js/`; shared presentation is in `assets/episodes.css`.
 
 Local verification (serve this directory on port 8765 first):
 
