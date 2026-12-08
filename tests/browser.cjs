@@ -30,7 +30,7 @@ const base = process.env.TEST_URL || 'http://127.0.0.1:8765';
   const beforeLoad = await page({}, false);
   let releaseImage;
   const imageGate = new Promise(resolve => {releaseImage = resolve;});
-  await beforeLoad.route('**/assets/thumbs/ILF5shEX-fg.avif', async route => {await imageGate; await route.continue();});
+  await beforeLoad.route('**/assets/thumbs/*.avif', async route => {await imageGate; await route.continue();});
   await beforeLoad.goto(base, {waitUntil:'domcontentloaded'});
   assert.equal(await beforeLoad.evaluate(() => window.testLoaded), false);
   await beforeLoad.locator('.zl-shim').click();
@@ -62,11 +62,70 @@ const base = process.env.TEST_URL || 'http://127.0.0.1:8765';
   assert.equal(await desktop.locator('.zl iframe').count(), 1);
   await desktop.waitForTimeout(400);
   assert.equal(await desktop.locator('.zl iframe').evaluate(el => getComputedStyle(el).opacity), '1');
+  const desktopGrid = await desktop.evaluate(() => {
+    const section = document.querySelector('#episodes');
+    const grid = section.querySelector('.eps-grid');
+    const cards = [...grid.querySelectorAll('.ep-card')].map(el => {
+      const r = el.getBoundingClientRect();
+      return {left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom)};
+    });
+    return {
+      cols: getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length,
+      overflow: grid.scrollWidth > grid.clientWidth + 1,
+      hasCarouselRole: section.hasAttribute('aria-roledescription'),
+      hasNav: !!section.querySelector('.eps-nav'),
+      cards,
+    };
+  });
+  assert.equal(desktopGrid.cols, 2, 'desktop previous episodes uses 2 columns');
+  assert.equal(desktopGrid.overflow, false, 'desktop grid has no horizontal overflow');
+  assert.equal(desktopGrid.hasCarouselRole, false, 'previous episodes is no longer a carousel');
+  assert.equal(desktopGrid.hasNav, false, 'no carousel navigation buttons');
+  assert.ok(desktopGrid.cards.length >= 3, 'multiple previous episodes present');
+  assert.equal(desktopGrid.cards[0].top, desktopGrid.cards[1].top, 'first two cards share top row on desktop');
+  assert.ok(desktopGrid.cards[1].left >= desktopGrid.cards[0].right, 'second card sits to the right of first card');
+  assert.ok(desktopGrid.cards[2].top >= desktopGrid.cards[0].bottom, 'third card wraps onto second row');
+  await desktop.locator('#episodes').scrollIntoViewIfNeeded(); await desktop.waitForTimeout(200);
+  await desktop.screenshot({path:`${output}/desktop-episodes.png`});
   await desktop.context().close();
+  const tabletPortrait = await page({viewport:{width:820,height:1180}});
+  await tabletPortrait.goto(base, {waitUntil:'load'});
+  const portraitGrid = await tabletPortrait.evaluate(() => {
+    const grid = document.querySelector('#episodes .eps-grid');
+    const cards = [...grid.querySelectorAll('.ep-card')].map(el => {
+      const r = el.getBoundingClientRect();
+      return {left: Math.round(r.left), top: Math.round(r.top), bottom: Math.round(r.bottom)};
+    });
+    return {
+      cols: getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length,
+      overflow: document.documentElement.scrollWidth > innerWidth,
+      cards,
+    };
+  });
+  assert.equal(portraitGrid.cols, 1, 'portrait viewport uses 1 column even above 700px');
+  assert.equal(portraitGrid.overflow, false, 'portrait viewport has no horizontal overflow');
+  assert.equal(portraitGrid.cards[0].left, portraitGrid.cards[1].left, 'portrait cards align in one column');
+  assert.ok(portraitGrid.cards[1].top >= portraitGrid.cards[0].bottom, 'portrait cards stack vertically');
+  await tabletPortrait.locator('#episodes').scrollIntoViewIfNeeded(); await tabletPortrait.waitForTimeout(200);
+  await tabletPortrait.screenshot({path:`${output}/portrait-episodes.png`});
+  await tabletPortrait.context().close();
   const mobile = await page({viewport:{width:390,height:844},isMobile:true,deviceScaleFactor:1});
   await mobile.goto(base); await mobile.locator('.zl').scrollIntoViewIfNeeded(); await mobile.waitForTimeout(400);
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no horizontal overflow');
+  const mobileGrid = await mobile.evaluate(() => {
+    const grid = document.querySelector('#episodes .eps-grid');
+    const cards = [...grid.querySelectorAll('.ep-card')].map(el => {
+      const r = el.getBoundingClientRect();
+      return {left: Math.round(r.left), top: Math.round(r.top), bottom: Math.round(r.bottom)};
+    });
+    return {cols: getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length, cards};
+  });
+  assert.equal(mobileGrid.cols, 1, 'mobile previous episodes uses 1 column');
+  assert.equal(mobileGrid.cards[0].left, mobileGrid.cards[1].left, 'mobile cards align in one column');
+  assert.ok(mobileGrid.cards[1].top >= mobileGrid.cards[0].bottom, 'mobile cards stack vertically');
   await mobile.screenshot({path:`${output}/mobile.png`, fullPage:true});
+  await mobile.locator('#episodes').scrollIntoViewIfNeeded(); await mobile.waitForTimeout(200);
+  await mobile.screenshot({path:`${output}/mobile-episodes.png`});
   await mobile.locator('.zl').evaluate(el => scrollTo(0, el.getBoundingClientRect().top + scrollY - 90)); await mobile.waitForTimeout(500);
   assert.equal(await mobile.locator('.sticky-cta').isVisible(), false, 'booking bar clears hero controls');
   await mobile.screenshot({path:`${output}/mobile-hero.png`});
@@ -151,6 +210,6 @@ const base = process.env.TEST_URL || 'http://127.0.0.1:8765';
   assert.match(await local.locator('.zl-play').textContent(), /Open YouTube/);
   await local.context().close();
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({result:'PASS', tests:['Save-Data','early-click autoplay=1','single iframe','background readiness/crossfade','disclosure','infinite scroll','no observer load more/focus','no JS pagination','blocked timeout/new-tab fallback','optional native video and media-error fallback','no overflow','no console errors'], CLS:cls, screenshots:output},null,2));
+  console.log(JSON.stringify({result:'PASS', tests:['Save-Data','early-click autoplay=1','single iframe','background readiness/crossfade','disclosure','previous-episodes 2xN desktop / 1xN mobile & portrait grid','infinite scroll','no observer load more/focus','no JS pagination','blocked timeout/new-tab fallback','optional native video and media-error fallback','no overflow','no console errors'], CLS:cls, screenshots:output},null,2));
   } finally { await browser.close(); }
 })().catch(error => {console.error(error);process.exit(1);});
